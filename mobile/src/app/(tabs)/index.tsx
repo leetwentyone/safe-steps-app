@@ -9,9 +9,15 @@ import {
 
 import {
   useAssistance,
-  type AssistanceRequest
+  type AssistanceRequest,
+  type AssistanceStatus,
 } from '@/contexts/assistance-context';
-import { apiRequest } from '@/services/api';
+
+import {
+  apiRequest,
+  getPublicRequestStatus,
+} from '@/services/api';
+
 import { hasPublicProfilePasscode } from '@/services/public-profile-passcode';
 import { getPublicDeviceCredentials } from '@/services/public-profile-storage';
 import * as Location from 'expo-location';
@@ -25,6 +31,7 @@ type PublicAssistanceResponse = {
     id: number;
     status: 'waiting';
     timeout_at: string;
+    tracking_token: string;
   };
 };
 
@@ -36,6 +43,7 @@ export default function HomeScreen() {
     requestTimeoutMinutes,
     createDemoRequest,
     createLiveRequest,
+    updateLiveRequestStatus,
     cancelRequest,
     markRequestTimedOut,
     resetDemo,
@@ -114,10 +122,51 @@ export default function HomeScreen() {
 
     loadServiceStatus();
 
+    const interval = setInterval(loadServiceStatus, 5000);
+
     return () => {
       isMounted = false;
+      clearInterval(interval);
     };
   }, []);
+
+  useEffect(() => {
+    if (!request || !isLiveRequest || !request.trackingToken) {
+      return;
+    }
+
+    let isMounted = true;
+
+    const requestId = request.id;
+    const trackingToken = request.trackingToken;
+
+    async function loadRequestStatus() {
+      try {
+        const response = await getPublicRequestStatus(
+          requestId,
+          trackingToken,
+        );
+
+        if (isMounted && response.success) {
+          updateLiveRequestStatus(
+            response.request.status as AssistanceStatus,
+            response.request.assigned_volunteer_name,
+          );
+        }
+      } catch (error) {
+        console.error('Unable to load public request status:', error);
+      }
+    }
+
+    loadRequestStatus();
+
+    const interval = setInterval(loadRequestStatus, 5000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [request?.id, request?.trackingToken, isLiveRequest]);
 
   const requestId = request?.id;
   const timeoutAt = request?.timeoutAt;
@@ -240,6 +289,7 @@ export default function HomeScreen() {
   ): AssistanceRequest {
     return {
       id: String(response.request.id),
+      trackingToken: response.request.tracking_token,
       requesterName,
       locationLabel: 'Current GPS Location',
       status: 'waiting',
@@ -286,7 +336,9 @@ export default function HomeScreen() {
 
       Alert.alert(
         'Request failed',
-        'We could not submit your request. Please try again. If you are in immediate danger, call 999.',
+        error instanceof Error
+          ? `${error.message} If you are in immediate danger, call 999.`
+          : 'We could not submit your request. Please try again. If you are in immediate danger, call 999.',
       );
     }
   }

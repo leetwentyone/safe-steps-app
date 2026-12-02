@@ -40,6 +40,7 @@ export type TrustedContact = {
 
 export type AssistanceRequest = {
   id: string;
+  trackingToken?: string;
   requesterName: string;
   locationLabel: string;
   status: AssistanceStatus;
@@ -84,6 +85,10 @@ type AssistanceContextType = {
   timeoutEscalation: TimeoutEscalation | null;
   createDemoRequest: () => void;
   createLiveRequest: (liveRequest: AssistanceRequest) => void;
+  updateLiveRequestStatus: (
+    status: AssistanceStatus,
+    assignedVolunteerName?: string | null,
+  ) => void;
   acceptRequest: (volunteerId: string) => void;
   reassignRequest: (volunteerId: string) => void;
   markContactMade: () => void;
@@ -153,8 +158,11 @@ const AssistanceContext =
 
       loadServiceSettings();
 
+      const interval = setInterval(loadServiceSettings, 5000);
+
       return () => {
         active = false;
+        clearInterval(interval);
       };
     }, []);
 
@@ -239,6 +247,25 @@ const AssistanceContext =
 
   function createLiveRequest(liveRequest: AssistanceRequest) {
     setRequest(liveRequest);
+  }
+
+  function updateLiveRequestStatus(
+    status: AssistanceStatus,
+    assignedVolunteerName?: string | null,
+  ) {
+    setRequest((currentRequest) => {
+      if (!currentRequest) {
+        return currentRequest;
+      }
+
+      return {
+        ...currentRequest,
+        status,
+        ...(assignedVolunteerName !== undefined && {
+          assignedVolunteerName: assignedVolunteerName ?? undefined,
+        }),
+      };
+    });
   }
 
   function acceptRequest(volunteerId: string) {
@@ -392,6 +419,7 @@ const AssistanceContext =
         timeoutEscalation,
         createDemoRequest,
         createLiveRequest,
+        updateLiveRequestStatus,
         acceptRequest,
         reassignRequest,
         markContactMade,

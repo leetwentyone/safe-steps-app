@@ -3,6 +3,7 @@ import { API_BASE_URL } from '@/constants/api';
 type ApiOptions = {
   method?: 'GET' | 'POST' | 'DELETE';
   token?: string;
+  trackingToken?: string;
   body?: Record<string, unknown>;
 };
 
@@ -16,6 +17,9 @@ export async function apiRequest<T>(
 
   if (options.token) {
     headers.Authorization = `Bearer ${options.token}`;
+    if (options.trackingToken) {
+      headers['X-Safe-Steps-Tracking-Token'] = options.trackingToken;
+    }
   }
 
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
@@ -44,4 +48,26 @@ export async function apiRequest<T>(
   }
 
   return data as T;
+}
+
+export type PublicRequestStatusResponse = {
+  success: boolean;
+  request: {
+    id: number;
+    status: string;
+    timeout_at: string | null;
+    assigned_volunteer_name: string | null;
+  };
+};
+
+export async function getPublicRequestStatus(
+  requestId: string,
+  trackingToken: string,
+): Promise<PublicRequestStatusResponse> {
+  return apiRequest<PublicRequestStatusResponse>(
+    `/requests/${requestId}/status`,
+    {
+      trackingToken,
+    },
+  );
 }
