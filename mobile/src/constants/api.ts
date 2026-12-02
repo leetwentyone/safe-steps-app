@@ -6,4 +6,4 @@
  */
 
 export const API_BASE_URL =
-  'http://localhost:8888/safesteps-backend/wp-json/safe-steps/v1';
+  'https://convoo.uk/safesteps-backend/wp-json/safe-steps/v1';

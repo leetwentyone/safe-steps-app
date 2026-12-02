@@ -1,22 +1,24 @@
 import {
-    createContext,
-    useContext,
-    useEffect,
-    useState,
-    type ReactNode,
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
 } from 'react';
 
 import {
-    getVolunteerProfile,
-    volunteerLogin,
-    volunteerLogout,
-    type VolunteerProfile,
+  getVolunteerProfile,
+  volunteerLogin,
+  volunteerLogout,
+  type VolunteerProfile,
 } from '@/services/volunteer-auth';
 
 import {
-    deleteAuthToken,
-    getAuthToken,
+  deleteAuthToken,
+  getAuthToken,
 } from '@/services/secure-storage';
+
+import { registerVolunteerDevice } from '@/services/push-notifications';
 
 type VolunteerAuthContextType = {
   volunteer: VolunteerProfile | null;
@@ -46,6 +48,12 @@ export function VolunteerAuthProvider({
         if (token) {
           const profile = await getVolunteerProfile();
           setVolunteer(profile);
+
+          try {
+            await registerVolunteerDevice();
+          } catch (error) {
+            console.error('Push notification registration failed:', error);
+          }
         }
       } catch {
         await deleteAuthToken();
@@ -64,6 +72,12 @@ export function VolunteerAuthProvider({
   ): Promise<void> {
     const profile = await volunteerLogin(email, password);
     setVolunteer(profile);
+
+    try {
+      await registerVolunteerDevice();
+    } catch (error) {
+      console.error('Push notification registration failed:', error);
+    }
   }
 
   async function signOut(): Promise<void> {

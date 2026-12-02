@@ -4,6 +4,7 @@ import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { AssistanceProvider } from '@/contexts/assistance-context';
+import { OrganiserAuthProvider } from '@/contexts/organiser-auth-context';
 import { VolunteerAuthProvider } from '@/contexts/volunteer-auth-context';
 
 SplashScreen.preventAutoHideAsync();
@@ -13,23 +14,32 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <VolunteerAuthProvider>
-        <AssistanceProvider>
-          <AnimatedSplashOverlay />
+      <OrganiserAuthProvider>
+        <VolunteerAuthProvider>
+          <AssistanceProvider>
+            <AnimatedSplashOverlay />
 
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="(tabs)" />
+            <Stack screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="(tabs)" />
 
-            <Stack.Screen
-              name="staff-login"
-              options={{
-                headerShown: true,
-                title: 'Staff Login',
-              }}
-            />
-          </Stack>
-        </AssistanceProvider>
-      </VolunteerAuthProvider>
+              <Stack.Screen
+                name="staff-login"
+                options={{
+                  headerShown: true,
+                  title: 'Staff Login',
+                }}
+              />
+              <Stack.Screen
+                name="organiser-login"
+                options={{
+                  headerShown: true,
+                  title: 'Organiser Login',
+                }}
+              />
+            </Stack>
+          </AssistanceProvider>
+        </VolunteerAuthProvider>
+      </OrganiserAuthProvider>
     </ThemeProvider>
   );
 }

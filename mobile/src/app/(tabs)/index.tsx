@@ -257,12 +257,38 @@ export default function HomeScreen() {
       return;
     }
 
-    createDemoRequest();
+    if (request && request.status !== 'cancelled' && request.status !== 'completed') {
+      return;
+    }
 
-    Alert.alert(
-      'Demo request submitted',
-      'This is a prototype. No real volunteer has been contacted.',
-    );
+    const location = await getCurrentDeviceLocation();
+
+    if (!location) {
+      return;
+    }
+
+    try {
+      const response = await submitPublicAssistanceRequest(location);
+
+      const liveRequest = convertToLiveAssistanceRequest(
+        response,
+        'Public requester',
+      );
+
+      createLiveRequest(liveRequest);
+
+      Alert.alert(
+        'Help request submitted',
+        'Your request has been sent to Safe Steps. We are waiting for a volunteer to accept.',
+      );
+    } catch (error) {
+      console.error('Unable to submit live assistance request:', error);
+
+      Alert.alert(
+        'Request failed',
+        'We could not submit your request. Please try again. If you are in immediate danger, call 999.',
+      );
+    }
   }
 
   function handleCancelPress() {
@@ -480,7 +506,11 @@ export default function HomeScreen() {
           Safe Steps · Community support
         </Text>
         <Link href="/staff-login" style={styles.staffLoginLink}>
-          Staff Login
+          Volunteer / Staff Login
+        </Link>
+
+        <Link href="/organiser-login" style={styles.staffLoginLink}>
+          Organiser Login
         </Link>
       </ScrollView>
     </SafeAreaView>

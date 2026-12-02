@@ -1,9 +1,15 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useState,
-  type PropsWithChildren,
+  type PropsWithChildren
 } from 'react';
+
+import {
+  getPublicServiceSettings,
+  updateOrganiserServiceSettings,
+} from '@/services/organiser-service';
 
 export type AssistanceStatus =
   | 'waiting'
@@ -71,7 +77,7 @@ type AssistanceContextType = {
     isAvailable: boolean,
   ) => void;
   serviceEnabled: boolean;
-  setServiceEnabled: (enabled: boolean) => void;
+  setServiceEnabled: (enabled: boolean) => Promise<void>;
   volunteerAvailable: boolean;
   setVolunteerAvailable: (available: boolean) => void;
   request: AssistanceRequest | null;
@@ -119,10 +125,38 @@ const AssistanceContext =
         isAvailable: false,
       },
     ]);
-    const [serviceEnabled, setServiceEnabled] = useState(false);
+    const [serviceEnabled, setServiceEnabledState] = useState(false);
 
-    const [requestTimeoutMinutes, setRequestTimeoutMinutes] =
-      useState(2);
+    async function setServiceEnabled(enabled: boolean): Promise<void> {
+      const settings = await updateOrganiserServiceSettings(enabled);
+
+      setServiceEnabledState(settings.enabled);
+    }
+
+    const [requestTimeoutMinutes, setRequestTimeoutMinutes] = useState(2);
+
+    useEffect(() => {
+      let active = true;
+
+      async function loadServiceSettings() {
+        try {
+          const settings = await getPublicServiceSettings();
+
+          if (active) {
+            setServiceEnabledState(settings.enabled);
+            setRequestTimeoutMinutes(settings.request_timeout_minutes);
+          }
+        } catch (error) {
+          console.error('Unable to load Safe Steps service settings:', error);
+        }
+      }
+
+      loadServiceSettings();
+
+      return () => {
+        active = false;
+      };
+    }, []);
 
     const [volunteerAvailable, setVolunteerAvailable] = useState(false);
 

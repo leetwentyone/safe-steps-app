@@ -1,5 +1,5 @@
-
-import { useEffect, useState } from 'react';
+import { acceptVolunteerRequest, completeVolunteerRequest, getVolunteerRequests, markVolunteerContactMade } from '@/services/volunteer-requests';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -10,21 +10,23 @@ import {
   View,
 } from 'react-native';
 
-import { useRouter } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAssistance } from '@/contexts/assistance-context';
 import { useVolunteerAuth } from '@/contexts/volunteer-auth-context';
 
+import type { VolunteerAssistanceRequest } from '@/services/volunteer-requests';
+
 export default function VolunteerScreen() {
   const { volunteer, loading } = useVolunteerAuth();
-  const router = useRouter();
-
-  useEffect(() => {
-    if (!loading && !volunteer) {
-      router.replace('/staff-login');
-    }
-  }, [loading, volunteer, router]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!loading && !volunteer) {
+        router.replace('/staff-login');
+      }
+    }, [loading, volunteer]),
+  );
 
   if (loading || !volunteer) {
     return (
@@ -41,33 +43,105 @@ export default function VolunteerScreen() {
 }
 
 function VolunteerScreenContent() {
-  const [selectedVolunteerId, setSelectedVolunteerId] =
-    useState('vol-001');
 
-  const {
-    request,
-    serviceEnabled,
-    volunteers,
-    updateVolunteerAvailability,
-    acceptRequest,
-    markContactMade,
-    completeRequest,
-    resetDemo,
-  } = useAssistance();
+  const { serviceEnabled } = useAssistance();
 
   const { volunteer, signOut } = useVolunteerAuth();
-  const router = useRouter();
 
-  const isMyRequest =
-    request?.assignedVolunteerId === selectedVolunteerId;
+  const [volunteerAvailable, setVolunteerAvailable] = useState(false);
+  const [availabilityLoading, setAvailabilityLoading] = useState(true);
 
-  const currentVolunteer = volunteers.find(
-    (item) => item.id === selectedVolunteerId,
+  const [availabilitySaving, setAvailabilitySaving] = useState(false);
+
+  const [liveRequests, setLiveRequests] = useState<VolunteerAssistanceRequest[]>([]);
+  const [requestsLoading, setRequestsLoading] = useState(true);
+
+  const [acceptingRequest, setAcceptingRequest] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+
+      async function loadAvailability() {
+        try {
+          const { getVolunteerAvailability } = await import(
+            '@/services/volunteer-availability'
+          );
+
+          const result = await getVolunteerAvailability();
+
+          if (active) {
+            setVolunteerAvailable(result.is_available);
+          }
+        } catch (error) {
+          console.error('Unable to load volunteer availability:', error);
+
+          if (active) {
+            Alert.alert(
+              'Availability problem',
+              'We could not retrieve your availability. Please try again.',
+            );
+          }
+        } finally {
+          if (active) {
+            setAvailabilityLoading(false);
+          }
+        }
+      }
+
+      loadAvailability();
+
+      return () => {
+        active = false;
+      };
+    }, []),
   );
 
-  const volunteerAvailable = currentVolunteer?.isAvailable ?? false;
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      let isLoading = false;
 
-  function handleAvailability() {
+      async function loadRequests() {
+        if (isLoading) {
+          return;
+        }
+
+        isLoading = true;
+
+        try {
+          const requests = await getVolunteerRequests();
+
+          if (active) {
+            setLiveRequests(requests);
+          }
+        } catch (error) {
+          console.error('Unable to load volunteer requests:', error);
+        } finally {
+          isLoading = false;
+
+          if (active) {
+            setRequestsLoading(false);
+          }
+        }
+      }
+
+      loadRequests();
+
+      const interval = setInterval(loadRequests, 5000);
+
+      return () => {
+        active = false;
+        clearInterval(interval);
+      };
+    }, []),
+  );
+
+  async function handleAvailability() {
+    if (availabilityLoading || availabilitySaving) {
+      return;
+    }
+
     if (!volunteerAvailable && !serviceEnabled) {
       Alert.alert(
         'Service unavailable',
@@ -78,9 +152,11 @@ function VolunteerScreenContent() {
 
     if (
       volunteerAvailable &&
-      isMyRequest &&
-      (request?.status === 'accepted' ||
-        request?.status === 'contacted')
+      liveRequests.some(
+        (item) =>
+          item.status === 'accepted' ||
+          item.status === 'contacted',
+      )
     ) {
       Alert.alert(
         'Active assistance',
@@ -89,27 +165,112 @@ function VolunteerScreenContent() {
       return;
     }
 
-    updateVolunteerAvailability(
-      selectedVolunteerId,
-      !volunteerAvailable,
-    );
+    setAvailabilitySaving(true);
+
+    try {
+      const { updateVolunteerAvailability } = await import(
+        '@/services/volunteer-availability'
+      );
+
+      const result = await updateVolunteerAvailability(!volunteerAvailable);
+
+      setVolunteerAvailable(result.is_available);
+
+      Alert.alert(
+        'Availability updated',
+        result.is_available
+          ? 'You are now on duty and available for assistance requests.'
+          : 'You have ended your volunteer shift.',
+      );
+    } catch (error) {
+      console.error('Unable to update volunteer availability:', error);
+
+      Alert.alert(
+        'Availability problem',
+        error instanceof Error
+          ? error.message
+          : 'We could not update your availability. Please try again.',
+      );
+    } finally {
+      setAvailabilitySaving(false);
+    }
   }
 
-  function handleContactMade() {
-    markContactMade();
+  async function handleAcceptRequest(requestId: number) {
+    if (acceptingRequest) {
+      return;
+    }
+
+    setAcceptingRequest(true);
+
+    try {
+      await acceptVolunteerRequest(requestId);
+
+      const requests = await getVolunteerRequests();
+      setLiveRequests(requests);
+
+      Alert.alert(
+        'Request accepted',
+        'You are now responsible for this assistance request.',
+      );
+    } catch (error) {
+      console.error('Unable to accept volunteer request:', error);
+
+      Alert.alert(
+        'Unable to accept request',
+        error instanceof Error
+          ? error.message
+          : 'The request could not be accepted. Please try again.',
+      );
+    } finally {
+      setAcceptingRequest(false);
+    }
   }
 
-  function completeAssistance() {
-    Alert.alert(
-      'Assistance completed',
-      'This demonstration request has been marked as completed.',
-      [
-        {
-          text: 'OK',
-          onPress: completeRequest,
-        },
-      ],
-    );
+  async function handleContactMade(requestId: number) {
+    try {
+      await markVolunteerContactMade(requestId);
+
+      const requests = await getVolunteerRequests();
+      setLiveRequests(requests);
+
+      Alert.alert(
+        'Contact recorded',
+        'The request has been updated to show that contact has been made.',
+      );
+    } catch (error) {
+      console.error('Unable to mark contact made:', error);
+
+      Alert.alert(
+        'Update problem',
+        error instanceof Error
+          ? error.message
+          : 'We could not update the request. Please try again.',
+      );
+    }
+  }
+
+  async function handleCompleteRequest(requestId: number) {
+    try {
+      await completeVolunteerRequest(requestId);
+
+      const requests = await getVolunteerRequests();
+      setLiveRequests(requests);
+
+      Alert.alert(
+        'Assistance completed',
+        'The assistance request has been marked as completed.',
+      );
+    } catch (error) {
+      console.error('Unable to complete volunteer request:', error);
+
+      Alert.alert(
+        'Completion problem',
+        error instanceof Error
+          ? error.message
+          : 'We could not complete the request. Please try again.',
+      );
+    }
   }
 
   async function handleLogout() {
@@ -141,13 +302,6 @@ function VolunteerScreenContent() {
     );
   }
 
-  function handleContactPress() {
-    Alert.alert(
-      'Contact requester',
-      'In the finished app, this will allow you to contact the person who requested assistance.',
-    );
-  }
-
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.container}>
@@ -170,38 +324,21 @@ function VolunteerScreenContent() {
         <View style={styles.serviceCard}>
           <Text style={styles.sectionLabel}>SERVICE STATUS</Text>
           <View style={styles.statusRow}>
-            <View style={styles.greenDot} />
+            <View
+              style={[
+                styles.greenDot,
+                !serviceEnabled && { backgroundColor: '#d00000' },
+              ]}
+            />
             <Text style={styles.serviceStatus}>
-              Demo service is operating
+              {serviceEnabled ? 'Safe Steps service is operating' : 'Safe Steps service is switched off'}
             </Text>
           </View>
           <Text style={styles.smallText}>
-            The organiser controls the actual service availability.
+            {serviceEnabled
+              ? 'The service is currently enabled by the organiser.'
+              : 'The organiser has temporarily switched off the service.'}
           </Text>
-        </View>
-
-        <View style={styles.availabilityCard}>
-          <Text style={styles.sectionLabel}>SELECT VOLUNTEER</Text>
-
-          {volunteers.map((item) => (
-            <Pressable
-              key={item.id}
-              style={[
-                styles.volunteerOption,
-                selectedVolunteerId === item.id &&
-                  styles.selectedVolunteerOption,
-              ]}
-              onPress={() => setSelectedVolunteerId(item.id)}
-            >
-              <Text style={styles.volunteerOptionText}>
-                {item.name}
-              </Text>
-
-              <Text style={styles.smallText}>
-                {item.isAvailable ? 'ON DUTY' : 'OFF DUTY'}
-              </Text>
-            </Pressable>
-          ))}
         </View>
 
         <View style={styles.availabilityCard}>
@@ -223,9 +360,16 @@ function VolunteerScreenContent() {
               volunteerAvailable && styles.unavailableButton,
             ]}
             onPress={handleAvailability}
+            disabled={availabilityLoading || availabilitySaving}
           >
             <Text style={styles.availabilityButtonText}>
-              {volunteerAvailable ? 'END MY SHIFT' : "YES, I'M AVAILABLE"}
+              {availabilityLoading
+                ? 'CHECKING AVAILABILITY...'
+                : availabilitySaving
+                  ? 'UPDATING...'
+                  : volunteerAvailable
+                    ? 'END MY SHIFT'
+                    : "YES, I'M AVAILABLE"}
             </Text>
           </Pressable>
         </View>
@@ -233,189 +377,114 @@ function VolunteerScreenContent() {
         <View style={styles.requestsSection}>
           <Text style={styles.sectionHeading}>INCOMING REQUESTS</Text>
 
-          {!volunteerAvailable && (
+          {!volunteerAvailable && liveRequests.length === 0 && (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyText}>
-                Opt in to your volunteer shift to receive requests.
+                Opt in to your volunteer shift to receive new assistance requests.
               </Text>
             </View>
           )}
 
-          {volunteerAvailable && !request && (
+          {requestsLoading && (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyText}>
-                No active requests at the moment. Requests submitted from the Public
-                tab will appear here.
+                Loading assistance requests...
               </Text>
             </View>
           )}
 
-          {volunteerAvailable && request?.status === 'waiting' && (
-            <View style={styles.requestCard}>
+          {!requestsLoading &&
+            volunteerAvailable &&
+            liveRequests.filter((item) => item.status === 'waiting').length === 0 && (
+              <View style={styles.emptyCard}>
+                <Text style={styles.emptyText}>
+                  No new assistance requests at the moment.
+                </Text>
+              </View>
+            )}
+
+          {liveRequests.map((item) => (
+            <View
+              key={item.id}
+              style={item.status === 'waiting' ? styles.requestCard : styles.activeCard}
+            >
               <Text style={styles.requestLabel}>
-                NEW ASSISTANCE REQUEST
+                {item.status === 'waiting'
+                  ? 'NEW ASSISTANCE REQUEST'
+                  : 'ACTIVE ASSISTANCE'}
               </Text>
 
               <Text style={styles.requestTitle}>
-                Someone needs assistance
+                {item.status === 'waiting'
+                  ? 'Someone needs assistance'
+                  : item.status === 'accepted'
+                    ? 'Request accepted'
+                    : 'Contact made'}
               </Text>
 
               <Text style={styles.requestDescription}>
-                A member of the public has requested help nearby.
-              </Text>
-
-              <Pressable
-                style={styles.acceptButton}
-                onPress={() => acceptRequest(selectedVolunteerId)}
-              >
-                <Text style={styles.acceptButtonText}>
-                  ACCEPT REQUEST
-                </Text>
-              </Pressable>
-            </View>
-          )}
-
-          {request && isMyRequest && (
-            <View style={styles.activeCard}>
-              <View style={styles.activeHeader}>
-                <Text style={styles.activeHeading}>
-                  ACTIVE ASSISTANCE
-                </Text>
-
-                <View style={styles.activeBadge}>
-                  <Text style={styles.activeBadgeText}>
-                    {request.status === 'accepted'
-                      ? 'ACCEPTED'
-                      : request.status === 'contacted'
-                        ? 'CONTACT MADE'
-                        : 'COMPLETED'}
-                  </Text>
-                </View>
-              </View>
-
-              <Text style={styles.requesterName}>
-                {request.requesterName}
-              </Text>
-
-              <Text style={styles.requestDescription}>
-                Demo requester · Fictional information
+                A member of the public has requested help.
               </Text>
 
               <View style={styles.detailDivider} />
 
               <Text style={styles.detailLabel}>REQUEST LOCATION</Text>
               <Text style={styles.detailValue}>
-                {request.locationLabel}
+                {item.location_label}
               </Text>
 
               <Text style={styles.detailLabel}>REQUEST REFERENCE</Text>
               <Text style={styles.detailValue}>
-                {request.id}
+                {item.id}
               </Text>
 
-              <View style={styles.detailDivider} />
+              {item.status === 'waiting' && volunteerAvailable && (
+                <Pressable
+                  style={styles.acceptButton}
+                  onPress={() => handleAcceptRequest(item.id)}
+                  disabled={acceptingRequest}
+                >
+                  <Text style={styles.acceptButtonText}>
+                    {acceptingRequest ? 'ACCEPTING...' : 'ACCEPT REQUEST'}
+                  </Text>
+                </Pressable>
+              )}
 
-              <Text style={styles.progressHeading}>
-                ASSISTANCE PROGRESS
-              </Text>
-
-              <View style={styles.progressRow}>
-                <View style={styles.progressDot} />
-                <Text style={styles.progressText}>
-                  Request accepted
-                </Text>
-              </View>
-
-              <View style={styles.progressRow}>
-                <View
-                  style={[
-                    styles.progressDot,
-                    request.status !== 'accepted' &&
-                      styles.progressDotComplete,
-                  ]}
-                />
-                <Text style={styles.progressText}>
-                  Contact made
-                </Text>
-              </View>
-
-              <View style={styles.progressRow}>
-                <View
-                  style={[
-                    styles.progressDot,
-                    request.status === 'completed' &&
-                      styles.progressDotComplete,
-                  ]}
-                />
-                <Text style={styles.progressText}>
-                  Assistance completed
-                </Text>
-              </View>
-
-              {request.status !== 'completed' && (
+              {item.status === 'accepted' && (
                 <>
+                  <Text style={styles.progressText}>
+                    You have accepted this request. Contact the requester to arrange assistance.
+                  </Text>
+
                   <Pressable
-                    style={styles.contactButton}
-                    onPress={handleContactPress}
+                    style={styles.contactMadeButton}
+                    onPress={() => handleContactMade(item.id)}
                   >
                     <Text style={styles.actionButtonText}>
-                      CONTACT REQUESTER
+                      MARK CONTACT MADE
                     </Text>
                   </Pressable>
-
-                  {request.status === 'accepted' && (
-                    <Pressable
-                      style={styles.contactMadeButton}
-                      onPress={handleContactMade}
-                    >
-                      <Text style={styles.actionButtonText}>
-                        MARK CONTACT MADE
-                      </Text>
-                    </Pressable>
-                  )}
-
-                  {request.status === 'contacted' && (
-                    <Pressable
-                      style={styles.completeButton}
-                      onPress={completeAssistance}
-                    >
-                      <Text style={styles.actionButtonText}>
-                        MARK ASSISTANCE COMPLETED
-                      </Text>
-                    </Pressable>
-                  )}
                 </>
               )}
 
-              {request.status === 'completed' && (
-                <View style={styles.completedMessage}>
-                  <Text style={styles.completedMessageText}>
-                    This assistance request has been completed.
+              {item.status === 'contacted' && (
+                <>
+                  <Text style={styles.progressText}>
+                    Contact has been made. Assistance is still in progress.
                   </Text>
-                </View>
+
+                  <Pressable
+                    style={styles.completeButton}
+                    onPress={() => handleCompleteRequest(item.id)}
+                  >
+                    <Text style={styles.actionButtonText}>
+                      MARK ASSISTANCE COMPLETED
+                    </Text>
+                  </Pressable>
+                </>
               )}
-
-              <Pressable
-                style={styles.resetButton}
-                onPress={resetDemo}
-              >
-                <Text style={styles.resetButtonText}>
-                  Reset demonstration
-                </Text>
-              </Pressable>
             </View>
-          )}
-
-          {volunteerAvailable &&
-            request &&
-            request.status !== 'waiting' &&
-            !isMyRequest && (
-              <View style={styles.emptyCard}>
-                <Text style={styles.emptyText}>
-                  This request has already been accepted by another volunteer.
-                </Text>
-              </View>
-            )}
+          ))}
         </View>
 
         <View style={styles.emergencyNote}>

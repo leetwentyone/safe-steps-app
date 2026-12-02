@@ -7,12 +7,46 @@ import {
   View,
 } from 'react-native';
 
+import { useAssistance } from '@/contexts/assistance-context';
+import { useOrganiserAuth } from '@/contexts/organiser-auth-context';
+import { router, useFocusEffect } from 'expo-router';
 import { useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useAssistance } from '@/contexts/assistance-context';
 
 export default function OrganiserScreen() {
   const [selectedVolunteerId, setSelectedVolunteerId] = useState('');
+  const [serviceUpdating, setServiceUpdating] = useState(false);
+
+  async function handleServiceToggle() {
+    if (serviceUpdating) return;
+
+    setServiceUpdating(true);
+
+    try {
+      await setServiceEnabled(!serviceEnabled);
+    } catch (error) {
+      Alert.alert(
+        'Service update problem',
+        error instanceof Error
+          ? error.message
+          : 'We could not update the service status. Please try again.',
+      );
+    } finally {
+      setServiceUpdating(false);
+    }
+  }
+
+  const { organiser, loading } = useOrganiserAuth();
+
+  useFocusEffect(() => {
+    if (!loading && !organiser) {
+      router.replace('/organiser-login');
+    }
+  });
+
+  if (loading || !organiser) {
+    return null;
+  }
 
   function handleReassignPress() {
     const selectedVolunteer = volunteers.find(
@@ -119,10 +153,15 @@ export default function OrganiserScreen() {
               styles.serviceButton,
               serviceEnabled ? styles.turnOffButton : styles.turnOnButton,
             ]}
-            onPress={() => setServiceEnabled(!serviceEnabled)}
+            onPress={handleServiceToggle}
+            disabled={serviceUpdating}
           >
             <Text style={styles.serviceButtonText}>
-              {serviceEnabled ? 'TURN SERVICE OFF' : 'TURN SERVICE ON'}
+              {serviceUpdating
+                ? 'UPDATING...'
+                : serviceEnabled
+                  ? 'TURN SERVICE OFF'
+                  : 'TURN SERVICE ON'}
             </Text>
           </Pressable>
 
