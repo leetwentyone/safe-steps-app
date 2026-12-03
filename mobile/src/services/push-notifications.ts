@@ -70,6 +70,7 @@ export async function registerForPushNotifications(): Promise<string | null> {
 export async function registerVolunteerDevice(): Promise<void> {
   // Retrieve the authenticated volunteer's token.
   const authToken = await getAuthToken();
+  console.log('Volunteer auth token available:', !!authToken);
 
   if (!authToken) {
     return;
@@ -77,6 +78,7 @@ export async function registerVolunteerDevice(): Promise<void> {
 
   // Request notification permission and obtain the Expo push token.
   const pushToken = await registerForPushNotifications();
+  console.log('Expo push token available:', !!pushToken);
 
   if (!pushToken) {
     return;

@@ -17,9 +17,10 @@ export async function apiRequest<T>(
 
   if (options.token) {
     headers.Authorization = `Bearer ${options.token}`;
-    if (options.trackingToken) {
-      headers['X-Safe-Steps-Tracking-Token'] = options.trackingToken;
-    }
+  }
+
+  if (options.trackingToken) {
+    headers['X-Safe-Steps-Tracking-Token'] = options.trackingToken;
   }
 
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {

@@ -1,3 +1,7 @@
+import * as Notifications from 'expo-notifications';
+import { router } from 'expo-router';
+import { useEffect } from 'react';
+
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useColorScheme } from 'react-native';
@@ -11,6 +15,44 @@ SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+
+  useEffect(() => {
+    function handleNotificationResponse(
+      response: Notifications.NotificationResponse
+    ) {
+      const data = response.notification.request.content.data;
+
+      if (!data) {
+        return;
+      }
+      
+      const requestId = data.request_id;
+
+      if (
+        data.type === 'new_assistance_request' &&
+        (typeof requestId === 'number' || typeof requestId === 'string')
+      ) {
+        router.push({
+          pathname: '/(tabs)/volunteer',
+          params: { requestId: String(requestId) },
+        });
+      }
+    }
+
+    const subscription =
+      Notifications.addNotificationResponseReceivedListener(
+        handleNotificationResponse
+      );
+
+    Notifications.getLastNotificationResponseAsync().then((response) => {
+      if (response) {
+        handleNotificationResponse(response);
+        Notifications.clearLastNotificationResponseAsync();
+      }
+    });
+
+    return () => subscription.remove();
+  }, []);
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>

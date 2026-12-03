@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "724293013961",
+    "project_id": "safe-steps-87596",
+    "storage_bucket": "safe-steps-87596.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:724293013961:android:0c28e356ad2545bc601818",
+        "android_client_info": {
+          "package_name": "uk.co.convoo.safesteps"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAP2WBm79eXUCfE3SDxf6s_T144hJ7a9Qw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAssistance } from '@/contexts/assistance-context';
@@ -43,6 +43,8 @@ export default function VolunteerScreen() {
 }
 
 function VolunteerScreenContent() {
+
+  const { requestId } = useLocalSearchParams<{ requestId?: string }>();
 
   const { serviceEnabled } = useAssistance();
 
@@ -406,7 +408,10 @@ function VolunteerScreenContent() {
           {liveRequests.map((item) => (
             <View
               key={item.id}
-              style={item.status === 'waiting' ? styles.requestCard : styles.activeCard}
+              style={[
+                item.status === 'waiting' ? styles.requestCard : styles.activeCard,
+                String(item.id) === requestId && styles.highlightedRequest,
+              ]}
             >
               <Text style={styles.requestLabel}>
                 {item.status === 'waiting'
@@ -658,6 +663,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF4DC',
     borderRadius: 14,
     padding: 20,
+  },
+  highlightedRequest: {
+    borderWidth: 3,
+    borderColor: '#000000',
   },
   requestLabel: {
     fontSize: 12,

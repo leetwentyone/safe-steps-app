@@ -16,7 +16,8 @@ export type AssistanceStatus =
   | 'accepted'
   | 'contacted'
   | 'completed'
-  | 'cancelled';
+  | 'cancelled'
+  | 'expired';
 
 export type DemoVolunteer = {
   id: string;

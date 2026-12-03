@@ -307,7 +307,10 @@ export default function HomeScreen() {
       return;
     }
 
-    if (request && request.status !== 'cancelled' && request.status !== 'completed') {
+    if (
+      request &&
+      !['cancelled', 'completed', 'expired'].includes(request.status)
+    ) {
       return;
     }
 
@@ -399,9 +402,12 @@ export default function HomeScreen() {
               requestStatus === 'waiting' && styles.helpButtonWaiting,
               ['accepted', 'contacted', 'completed'].includes(requestStatus) &&
                 styles.helpButtonAccepted,
+              requestStatus === 'expired' && styles.helpButtonExpired,
             ]}
             onPress={
-              requestStatus === 'idle' || requestStatus === 'cancelled'
+              requestStatus === 'idle' ||
+              requestStatus === 'cancelled' ||
+              requestStatus === 'expired'
                 ? handleHelpPress
                 : undefined
             }
@@ -417,6 +423,8 @@ export default function HomeScreen() {
                     ? 'ACCEPTED'
                     : requestStatus === 'contacted'
                       ? 'CONTACT MADE'
+                      : requestStatus === 'expired'
+                      ? 'REQUEST EXPIRED'
                       : 'COMPLETED'}
             </Text>
 
@@ -429,6 +437,8 @@ export default function HomeScreen() {
                     ? 'A volunteer has accepted'
                     : requestStatus === 'contacted'
                       ? 'A volunteer has contacted you'
+                      : requestStatus === 'expired'
+                      ? 'No volunteer accepted within the waiting period'
                       : 'Assistance has been completed'}
             </Text>
           </Pressable>
@@ -482,6 +492,8 @@ export default function HomeScreen() {
                     ? 'The volunteer has made contact'
                     : requestStatus === 'completed'
                     ? 'Assistance has been completed'
+                    : requestStatus === 'expired'
+                    ? 'Your request has expired'
                     : 'Your request has been cancelled'}
             </Text>
 
@@ -501,6 +513,8 @@ export default function HomeScreen() {
                     ? 'The volunteer has marked that they have made contact with you.'
                     : requestStatus === 'completed'
                     ? 'The volunteer has marked this assistance request as completed.'
+                    : requestStatus === 'expired'
+                    ? 'No volunteer accepted your request within the waiting period. If you still need help, please submit a new request.'
                     : 'Your assistance request has been cancelled. If you still need help, you can submit a new request when the service is available.'}
             </Text>
 
@@ -641,25 +655,30 @@ const styles = StyleSheet.create({
     width: 220,
     height: 220,
     borderRadius: 110,
-    backgroundColor: '#D93636',
+    backgroundColor: '#f7d812',
+    color: '#000000',
     justifyContent: 'center',
     alignItems: 'center',
     elevation: 5,
   },
   helpButtonWaiting: {
-    backgroundColor: '#D99A24',
+    backgroundColor: '#fce46a',
   },
   helpButtonAccepted: {
-    backgroundColor: '#238B57',
+    backgroundColor: '#5fc11e',
+    color: '#ffffff',
+  },
+  helpButtonExpired: {
+    backgroundColor: '#a00303',
   },
   helpButtonText: {
-    color: '#FFFFFF',
-    fontSize: 38,
+    color: '#000000',
+    fontSize: 30,
     fontWeight: '800',
     letterSpacing: 2,
   },
   helpButtonSubtext: {
-    color: '#FFFFFF',
+    color: '#000000',
     fontSize: 13,
     marginTop: 8,
     textAlign: 'center',
