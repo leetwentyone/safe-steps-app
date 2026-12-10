@@ -37,6 +37,11 @@ export async function apiRequest<T>(
   try {
     data = text ? JSON.parse(text) : {};
   } catch {
+    const preview = text
+      .slice(0, 500)
+      .replace(/\s+/g, ' ')
+      .trim();
+
     throw new Error(
       `Unexpected response from server (HTTP ${response.status}).`
     );
