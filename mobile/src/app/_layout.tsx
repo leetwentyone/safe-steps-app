@@ -25,7 +25,12 @@ export default function RootLayout() {
       if (!data) {
         return;
       }
-      
+
+      if (data.type === 'service_online') {
+        router.push('/staff-login');
+        return;
+      }
+
       const requestId = data.request_id;
 
       if (
