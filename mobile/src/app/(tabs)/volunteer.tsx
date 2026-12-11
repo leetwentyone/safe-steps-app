@@ -24,6 +24,8 @@ import { useVolunteerAuth } from '@/contexts/volunteer-auth-context';
 
 import type { VolunteerAssistanceRequest } from '@/services/volunteer-requests';
 
+import MapView, { Marker } from 'react-native-maps';
+
 export default function VolunteerScreen() {
   const { volunteer, loading } = useVolunteerAuth();
   useFocusEffect(
@@ -115,6 +117,7 @@ function VolunteerScreenContent() {
     useCallback(() => {
       let active = true;
       let isLoading = false;
+      let hasCheckedActiveLocation = false;
 
       async function loadRequests() {
         if (isLoading) {
@@ -126,9 +129,40 @@ function VolunteerScreenContent() {
         try {
           const requests = await getVolunteerRequests();
 
-          if (active) {
-            setLiveRequests(requests);
-          }
+if (active && !hasCheckedActiveLocation) {
+  const activeRequest = requests.find(
+    (item) =>
+      item.status === 'accepted' ||
+      item.status === 'contacted',
+  );
+
+  if (activeRequest) {
+    hasCheckedActiveLocation = true;
+
+    try {
+      const location = await getVolunteerRequestLocation(activeRequest.id);
+
+      if (
+        active &&
+        location.location_available &&
+        typeof location.latitude === 'number' &&
+        typeof location.longitude === 'number'
+      ) {
+        setAcceptedRequestLocation({
+          requestId: activeRequest.id,
+          latitude: location.latitude,
+          longitude: location.longitude,
+        });
+      }
+        } catch (error) {
+          console.error('Unable to refresh accepted request location:', error);
+        }
+      }
+    }
+
+    if (active) {
+      setLiveRequests(requests);
+    }
         } catch (error) {
           console.error('Unable to load volunteer requests:', error);
         } finally {
@@ -210,7 +244,6 @@ function VolunteerScreenContent() {
     }
   }
 
-  
   async function handleAcceptRequest(requestId: number) {
     if (acceptingRequest) {
       return;
@@ -297,6 +330,10 @@ function VolunteerScreenContent() {
     try {
       await completeVolunteerRequest(requestId);
 
+      if (acceptedRequestLocation?.requestId === requestId) {
+        setAcceptedRequestLocation(null);
+      }
+
       const requests = await getVolunteerRequests();
       setLiveRequests(requests);
 
@@ -330,6 +367,7 @@ function VolunteerScreenContent() {
           style: 'destructive',
           onPress: async () => {
             try {
+              setAcceptedRequestLocation(null);
               await signOut();
               router.replace('/staff-login');
             } catch {
@@ -478,6 +516,33 @@ function VolunteerScreenContent() {
               <Text style={styles.detailValue}>
                 {item.location_label}
               </Text>
+
+              {acceptedRequestLocation?.requestId === item.id && (
+                <View style={styles.mapContainer}>
+                  <Text style={styles.detailLabel}>
+                    REQUESTER'S GPS LOCATION
+                  </Text>
+
+                  <MapView
+                    style={styles.requestMap}
+                    initialRegion={{
+                      latitude: acceptedRequestLocation.latitude,
+                      longitude: acceptedRequestLocation.longitude,
+                      latitudeDelta: 0.005,
+                      longitudeDelta: 0.005,
+                    }}
+                  >
+                    <Marker
+                      coordinate={{
+                        latitude: acceptedRequestLocation.latitude,
+                        longitude: acceptedRequestLocation.longitude,
+                      }}
+                      title="Requester location"
+                      description="Location shared with you by Safe Steps"
+                    />
+                  </MapView>
+                </View>
+              )}
 
               <Text style={styles.detailLabel}>REQUEST REFERENCE</Text>
               <Text style={styles.detailValue}>
@@ -902,5 +967,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#8795A1',
     marginTop: 25,
+  },
+  mapContainer: {
+    marginBottom: 18,
+  },
+
+  requestMap: {
+    width: '100%',
+    height: 260,
+    borderRadius: 12,
   },
 });
