@@ -221,14 +221,10 @@ export default function HomeScreen() {
     setLocationLoading(true);
 
     try {
-      const permission = await Location.requestForegroundPermissionsAsync();
+      const permission = await Location.getForegroundPermissionsAsync();
 
       if (!permission.granted) {
         setLocationPermissionGranted(false);
-        Alert.alert(
-          'Location permission required',
-          'Safe Steps needs access to your location so volunteers can find you. Please enable location access in your device settings.',
-        );
         return null;
       }
 
@@ -243,12 +239,6 @@ export default function HomeScreen() {
       return location;
     } catch (error) {
       console.error('Unable to obtain device location:', error);
-
-      Alert.alert(
-        'Unable to get your location',
-        'Please try again. If someone is in immediate danger, call 999.',
-      );
-
       return null;
     } finally {
       setLocationLoading(false);
@@ -263,11 +253,14 @@ export default function HomeScreen() {
   }
 
   async function submitPublicAssistanceRequest(
-    location: Location.LocationObject,
+    location: Location.LocationObject | null,
     requesterName?: string,
   ): Promise<PublicAssistanceResponse> {
-    const coordinates = getLocationCoordinates(location);
-        const credentials = publicProfileUnlocked
+    const coordinates = location
+      ? getLocationCoordinates(location)
+      : null;
+
+    const credentials = publicProfileUnlocked
       ? await getPublicDeviceCredentials()
       : null;
 
@@ -275,9 +268,11 @@ export default function HomeScreen() {
       method: 'POST',
       token: credentials?.deviceToken,
       body: {
-        latitude: coordinates.latitude,
-        longitude: coordinates.longitude,
-        location_label: 'Current GPS Location',
+        latitude: coordinates?.latitude ?? null,
+        longitude: coordinates?.longitude ?? null,
+        location_label: coordinates
+          ? 'Current GPS Location'
+          : 'Location unavailable',
         requester_name: requesterName || '',
       },
     });
@@ -315,10 +310,6 @@ export default function HomeScreen() {
     }
 
     const location = await getCurrentDeviceLocation();
-
-    if (!location) {
-      return;
-    }
 
     try {
       const response = await submitPublicAssistanceRequest(location);

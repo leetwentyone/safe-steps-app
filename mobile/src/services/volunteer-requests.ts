@@ -125,3 +125,29 @@ export async function completeVolunteerRequest(
 
   return response.request;
 }
+
+type VolunteerRequestLocationResponse = {
+  success: boolean;
+  location_available: boolean;
+  request_id?: number;
+  latitude?: number;
+  longitude?: number;
+  location_label?: string;
+  status?: 'accepted' | 'contacted';
+  message?: string;
+};
+
+export async function getVolunteerRequestLocation(
+  requestId: number,
+): Promise<VolunteerRequestLocationResponse> {
+  const token = await getAuthToken();
+
+  if (!token) {
+    throw new Error('You are not logged in.');
+  }
+
+  return apiRequest<VolunteerRequestLocationResponse>(
+    `/volunteer/requests/location?request_id=${requestId}`,
+    { token },
+  );
+}

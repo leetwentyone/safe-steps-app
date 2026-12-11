@@ -1,4 +1,10 @@
-import { acceptVolunteerRequest, completeVolunteerRequest, getVolunteerRequests, markVolunteerContactMade } from '@/services/volunteer-requests';
+import {
+  acceptVolunteerRequest,
+  completeVolunteerRequest,
+  getVolunteerRequestLocation,
+  getVolunteerRequests,
+  markVolunteerContactMade,
+} from '@/services/volunteer-requests';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -59,6 +65,12 @@ function VolunteerScreenContent() {
   const [requestsLoading, setRequestsLoading] = useState(true);
 
   const [acceptingRequest, setAcceptingRequest] = useState(false);
+
+  const [acceptedRequestLocation, setAcceptedRequestLocation] = useState<{
+    requestId: number;
+    latitude: number;
+    longitude: number;
+  } | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -198,22 +210,51 @@ function VolunteerScreenContent() {
     }
   }
 
+  
   async function handleAcceptRequest(requestId: number) {
     if (acceptingRequest) {
       return;
     }
 
     setAcceptingRequest(true);
+    setAcceptedRequestLocation(null);
+
+    let requesterLocationAvailable = false;
 
     try {
       await acceptVolunteerRequest(requestId);
+
+      try {
+        const location = await getVolunteerRequestLocation(requestId);
+
+        if (
+          location.location_available &&
+          typeof location.latitude === 'number' &&
+          typeof location.longitude === 'number'
+        ) {
+          setAcceptedRequestLocation({
+            requestId,
+            latitude: location.latitude,
+            longitude: location.longitude,
+          });
+
+          requesterLocationAvailable = true;
+        } else {
+          setAcceptedRequestLocation(null);
+        }
+      } catch (locationError) {
+        console.error('Unable to retrieve requester location:', locationError);
+        setAcceptedRequestLocation(null);
+      }
 
       const requests = await getVolunteerRequests();
       setLiveRequests(requests);
 
       Alert.alert(
         'Request accepted',
-        'You are now responsible for this assistance request.',
+        requesterLocationAvailable
+          ? 'You are now responsible for this assistance request.'
+          : 'You are now responsible for this assistance request, but the requester’s GPS location is unavailable.',
       );
     } catch (error) {
       console.error('Unable to accept volunteer request:', error);
