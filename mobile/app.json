@@ -38,7 +38,13 @@
       ],
       "expo-secure-store",
       "expo-web-browser",
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Safe Steps uses your location to help an accepting volunteer find you when you request assistance."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

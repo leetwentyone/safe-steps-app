@@ -8,7 +8,11 @@ import { scheduleOnRN } from 'react-native-worklets';
 const INITIAL_SCALE_FACTOR = Dimensions.get('screen').height / 90;
 const DURATION = 600;
 
-export function AnimatedSplashOverlay() {
+export function AnimatedSplashOverlay({
+  onFinished,
+}: {
+  onFinished?: () => void;
+}) {
   const [animate, setAnimate] = useState(false);
   const [visible, setVisible] = useState(true);
 
@@ -41,6 +45,10 @@ export function AnimatedSplashOverlay() {
         'worklet';
         if (finished) {
           scheduleOnRN(setVisible, false);
+
+          if (onFinished) {
+            scheduleOnRN(onFinished);
+          }
         }
       })}
       style={styles.splashOverlay}>

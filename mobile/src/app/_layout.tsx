@@ -11,10 +11,38 @@ import { AssistanceProvider } from '@/contexts/assistance-context';
 import { OrganiserAuthProvider } from '@/contexts/organiser-auth-context';
 import { VolunteerAuthProvider } from '@/contexts/volunteer-auth-context';
 
+import * as Location from 'expo-location';
+
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+
+    async function handleSplashFinished() {
+    try {
+      let permission = await Location.getForegroundPermissionsAsync();
+
+      if (permission.status === 'undetermined') {
+        permission = await Location.requestForegroundPermissionsAsync();
+      }
+
+      if (permission.status !== 'granted') {
+        console.log('Safe Steps GPS test: Location permission not granted.');
+        return;
+      }
+
+      const position = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+
+      console.log('Safe Steps GPS test:', {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+      });
+    } catch (error) {
+      console.warn('Safe Steps GPS test failed:', error);
+    }
+  }
 
   useEffect(() => {
     function handleNotificationResponse(
@@ -64,7 +92,7 @@ export default function RootLayout() {
       <OrganiserAuthProvider>
         <VolunteerAuthProvider>
           <AssistanceProvider>
-            <AnimatedSplashOverlay />
+            <AnimatedSplashOverlay onFinished={handleSplashFinished} />
 
             <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="(tabs)" />
